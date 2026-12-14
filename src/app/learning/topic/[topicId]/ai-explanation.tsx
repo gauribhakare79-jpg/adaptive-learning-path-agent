@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScrimbaVideoBox } from '@/components/ScrimbaVideoBox';
 import {
   BorderRadius,
   MaxContentWidth,
@@ -18,6 +19,7 @@ import {
 } from '@/constants/theme';
 import { useAssessment } from '@/context/assessment-context';
 import { getMockTopicById } from '@/data/mockTopics';
+import { useScrimbaExplainer } from '@/hooks/use-scrimba-explainer';
 import { useTheme } from '@/hooks/use-theme';
 import { generateExplanation, GenAIExplainResult } from '@/services/api';
 
@@ -25,37 +27,19 @@ export default function AiExplanationScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { topicId: rawTopicId } = useLocalSearchParams<{ topicId?: string }>();
-  const { markResourceWatched } = useAssessment();
+  const { markResourceWatched, result: assessmentResult } = useAssessment();
 
   const topicId = typeof rawTopicId === 'string' && rawTopicId.trim() ? rawTopicId : 'ds-probability';
   const topic = useMemo(() => getMockTopicById(topicId), [topicId]);
 
-  // Simulated video playback state
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [progressSec, setProgressSec] = useState<number>(0);
-  const totalDurationSec = 180; // 3 minutes
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (isPlaying) {
-      interval = setInterval(() => {
-        setProgressSec((prev) => {
-          if (prev >= totalDurationSec) {
-            setIsPlaying(false);
-            markResourceWatched(topic.id);
-            return totalDurationSec;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isPlaying, totalDurationSec, topic.id, markResourceWatched]);
+  const scrimba = useScrimbaExplainer({
+    topicId: topic.id,
+    topicTitle: topic.title,
+    level: 'Beginner',
+    onReady: () => markResourceWatched(topic.id),
+  });
 
   // ---- Generative AI lesson (RAG + Gemini) ----
-  const { result: assessmentResult } = useAssessment();
   const [lesson, setLesson] = useState<GenAIExplainResult | null>(null);
   const [lessonLoading, setLessonLoading] = useState(false);
   const [lessonError, setLessonError] = useState<string | null>(null);
@@ -75,16 +59,6 @@ export default function AiExplanationScreen() {
     } finally {
       setLessonLoading(false);
     }
-  };
-
-  const togglePlay = () => {
-    setIsPlaying((prev) => !prev);
-  };
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
   return (
@@ -115,65 +89,15 @@ export default function AiExplanationScreen() {
             An explanation adapted to your learning level.
           </Text>
 
-          {/* Large Video-Player-Style Card */}
-          <View
-            style={[
-              styles.videoPlayerCard,
-              { backgroundColor: '#0B0F19', borderColor: theme.cardBorder },
-            ]}>
-            {/* Top Video Header */}
-            <View style={styles.videoHeaderRow}>
-              <View style={styles.videoTagPill}>
-                <Text style={styles.videoTagText}>AI EXPLANATION</Text>
-              </View>
-              <Text style={styles.videoRuntimeText}>
-                {formatTime(progressSec)} / {formatTime(totalDurationSec)}
-              </Text>
-            </View>
-
-            {/* Central Play/Preview Display */}
-            <View style={styles.videoDisplayArea}>
-              <Pressable
-                onPress={togglePlay}
-                style={styles.playButtonCircle}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel={isPlaying ? 'Pause video' : 'Play video'}>
-                <Text style={styles.playIcon}>{isPlaying ? '⏸' : '▶'}</Text>
-              </Pressable>
-              <Text style={styles.videoTitleText}>
-                {topic.title} explained in 3 minutes
-              </Text>
-              <Text style={styles.videoSubtitleText}>
-                Visualized with coin toss simulations & machine learning intuition
-              </Text>
-            </View>
-
-            {/* Scrub Bar & Controls */}
-            <View style={styles.scrubberContainer}>
-              <View style={styles.scrubTrack}>
-                <View
-                  style={[
-                    styles.scrubFill,
-                    {
-                      width: `${(progressSec / totalDurationSec) * 100}%`,
-                      backgroundColor: theme.primary,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.scrubberActionsRow}>
-                <Pressable onPress={togglePlay} style={styles.smallPlayToggle}>
-                  <Text style={styles.smallPlayText}>
-                    {isPlaying ? 'Pause' : 'Play'}
-                  </Text>
-                </Pressable>
-                <Text style={styles.scrubberTimestamp}>
-                  {progressSec >= totalDurationSec ? 'Finished ✓' : `${Math.round((progressSec / totalDurationSec) * 100)}% viewed`}
-                </Text>
-              </View>
-            </View>
-          </View>
+          {/* Scrimba AI Video Explainer Player */}
+          <ScrimbaVideoBox
+            topicTitle={topic.title}
+            explainer={scrimba.explainer}
+            isGenerating={scrimba.isGenerating}
+            isReady={scrimba.isReady}
+            error={scrimba.error}
+            onGenerate={() => scrimba.generate()}
+          />
 
           {/* AI Tutor Card */}
           <View
@@ -265,13 +189,18 @@ export default function AiExplanationScreen() {
           {/* Action Buttons as requested: [Start Explanation] [Practice This Topic] [Take Quiz] */}
           <View style={styles.actionsContainer}>
             <Pressable
-              onPress={togglePlay}
-              style={[styles.primaryActionBtn, { backgroundColor: theme.primary }]}
+              onPress={() => scrimba.generate()}
+              disabled={scrimba.isGenerating}
+              style={[styles.primaryActionBtn, { backgroundColor: theme.primary, opacity: scrimba.isGenerating ? 0.65 : 1 }]}
               accessible={true}
               accessibilityRole="button"
-              accessibilityLabel="Start Explanation">
+              accessibilityLabel="Generate AI Video Explanation">
               <Text style={styles.primaryActionBtnText}>
-                {isPlaying ? '⏸ Pause Explanation' : '▶ Start Explanation'}
+                {scrimba.isGenerating
+                  ? '⏳ Generating AI Video...'
+                  : scrimba.isReady
+                    ? '✓ AI Video Ready Above'
+                    : '▶ Generate AI Video Explanation'}
               </Text>
             </Pressable>
 

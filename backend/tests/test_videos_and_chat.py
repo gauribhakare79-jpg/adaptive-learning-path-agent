@@ -8,14 +8,17 @@ from app.genai import agents
 from app.genai.llm import llm_client
 from app.genai.rag import contextual_query
 from app.genai.retriever import retriever, tokenize
-from app.services import youtube_service
+from app.services import scrimba_service, youtube_service
 
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
     monkeypatch.setattr(settings, "YOUTUBE_API_KEY", None)
+    monkeypatch.setattr(settings, "SCRIMBA_API_KEY", None)
     youtube_service._cache.clear()
+    scrimba_service._cache.clear()
+    scrimba_service._id_to_cache_key.clear()
     retriever.build(force=True)
     yield
     monkeypatch.undo()
@@ -142,3 +145,80 @@ def test_chat_video_intent(monkeypatch):
     monkeypatch.setattr(youtube_service.httpx, "Client", _FakeClient)
     r = agents.run_agent({"message": "I want a youtube tutorial on SQL joins", "session_id": "v2", "level": "Beginner", "trace": []})
     assert r["mode"] == "youtube" and r["videos"] and "RAG explained" in r["answer"]
+
+
+# ---------------- Scrimba AI Video Explainer ----------------
+def test_scrimba_without_key_returns_unconfigured(client):
+    r = client.post("/api/v1/videos/explain", json={"topic_id": "ai-rag", "topic_title": "RAG Pipelines"}).json()
+    assert r["mode"] == "unconfigured" and r["status"] == "unconfigured"
+    g = client.get("/api/v1/videos/explain/exp_123").json()
+    assert g["mode"] == "unconfigured" and g["status"] == "unconfigured"
+
+
+def test_scrimba_validates_input(client):
+    assert client.post("/api/v1/videos/explain", json={"topic_title": "a"}).status_code == 422
+    assert client.post("/api/v1/videos/explain", json={}).status_code == 422
+
+
+class _FakeScrimbaClient:
+    post_calls = 0
+    get_calls = 0
+
+    def __init__(self, *a, **k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def post(self, url, headers=None, json=None):
+        _FakeScrimbaClient.post_calls += 1
+        assert headers and headers["Authorization"] == "Bearer scr_test_key"
+        assert json and json["privacy"] == "unlisted"
+        return _Resp({
+            "id": "exp_123",
+            "url": "https://scrimba.com/explain/exp_123",
+            "status": "generating",
+            "title": "RAG Pipelines",
+        })
+
+    def get(self, url, headers=None):
+        _FakeScrimbaClient.get_calls += 1
+        assert url.endswith("/exp_123")
+        return _Resp({
+            "id": "exp_123",
+            "url": "https://scrimba.com/explain/exp_123",
+            "status": "ready",
+            "title": "RAG Pipelines",
+            "duration_ms": 90000,
+        })
+
+
+def test_scrimba_create_poll_and_cache(monkeypatch, client):
+    monkeypatch.setattr(settings, "SCRIMBA_API_KEY", "scr_test_key")
+    monkeypatch.setattr(scrimba_service.httpx, "Client", _FakeScrimbaClient)
+    _FakeScrimbaClient.post_calls = 0
+    _FakeScrimbaClient.get_calls = 0
+
+    created = client.post(
+        "/api/v1/videos/explain",
+        json={"topic_id": "ai-rag", "topic_title": "RAG Pipelines", "level": "Beginner"},
+    ).json()
+    assert created["mode"] == "scrimba" and created["id"] == "exp_123"
+    assert created["status"] == "generating"
+    assert created["embed_url"] == "https://scrimba.com/explain/exp_123"
+    assert _FakeScrimbaClient.post_calls == 1
+
+    polled = client.get("/api/v1/videos/explain/exp_123").json()
+    assert polled["status"] == "ready" and polled["duration_ms"] == 90000
+    assert _FakeScrimbaClient.get_calls == 1
+
+    cached = client.post(
+        "/api/v1/videos/explain",
+        json={"topic_id": "ai-rag", "topic_title": "RAG Pipelines", "level": "Beginner"},
+    ).json()
+    assert cached["status"] == "ready"
+    assert _FakeScrimbaClient.post_calls == 1  # served from cache
+

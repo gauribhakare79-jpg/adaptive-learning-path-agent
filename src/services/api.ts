@@ -484,3 +484,56 @@ export async function searchVideos(query: string, maxResults = 4): Promise<Video
     clearTimeout(timer);
   }
 }
+
+/* ---- Scrimba AI Video Explainer (SCRIMBA_API_KEY stays on the server) ---- */
+export type ScrimbaExplainStatus = 'generating' | 'ready' | 'failed' | 'unconfigured';
+
+export type ScrimbaExplainerResult = {
+  mode: 'scrimba' | 'unconfigured' | 'error';
+  id: string | null;
+  status: ScrimbaExplainStatus;
+  title: string;
+  url: string | null;
+  embed_url: string | null;
+  duration_ms?: number | null;
+  error?: string | null;
+  message: string;
+};
+
+export async function createScrimbaExplainer(body: {
+  topic_id?: string;
+  topic_title: string;
+  prompt?: string;
+  level?: string;
+  mode?: 'landscape' | 'portrait';
+}): Promise<ScrimbaExplainerResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(`${API_BASE_URL}/videos/explain`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Scrimba explainer request failed: ${res.status}`);
+    return (await res.json()) as ScrimbaExplainerResult;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getScrimbaExplainerStatus(explainerId: string): Promise<ScrimbaExplainerResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${API_BASE_URL}/videos/explain/${encodeURIComponent(explainerId)}`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`Scrimba status check failed: ${res.status}`);
+    return (await res.json()) as ScrimbaExplainerResult;
+  } finally {
+    clearTimeout(timer);
+  }
+}

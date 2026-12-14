@@ -157,6 +157,14 @@ export default function YouTubeResourceScreen() {
 
           <View style={styles.actions}>
             <Pressable
+              onPress={() =>
+                router.push({ pathname: '/learning/topic/[topicId]/ai-explanation', params: { topicId: topic.id } })
+              }
+              style={[styles.primaryBtn, { backgroundColor: theme.accent }]}
+              accessibilityRole="button">
+              <Text style={styles.primaryBtnText}>🎬 Generate Custom AI Video (Scrimba)</Text>
+            </Pressable>
+            <Pressable
               onPress={() => router.push({ pathname: '/learning/topic/[topicId]/practice', params: { topicId: topic.id } })}
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
               accessibilityRole="button">

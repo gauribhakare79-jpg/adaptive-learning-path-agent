@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # YouTube Data API v3 key (free: https://console.cloud.google.com/apis/library/youtube.googleapis.com)
     YOUTUBE_API_KEY: Optional[str] = None
     YOUTUBE_CACHE_HOURS: int = 24
+    # Scrimba Explain API key (https://scrimba.com/api/v1)
+    SCRIMBA_API_KEY: Optional[str] = None
+    SCRIMBA_CACHE_HOURS: int = 24
     LLM_TEMPERATURE: float = 0.4
     LLM_MAX_OUTPUT_TOKENS: int = 900
     LLM_TIMEOUT_SECONDS: float = 30.0

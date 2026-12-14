@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScrimbaVideoBox } from '@/components/ScrimbaVideoBox';
 import {
   BorderRadius,
   MaxContentWidth,
@@ -18,16 +19,13 @@ import {
 } from '@/constants/theme';
 import { useAssessment } from '@/context/assessment-context';
 import { getResourcesForTopic } from '@/data/learningResources';
+import { useScrimbaExplainer } from '@/hooks/use-scrimba-explainer';
 import { useTheme } from '@/hooks/use-theme';
 import { LearningResource } from '@/types/resources';
 
 /**
  * AI Explanation Video Screen
- * Mock video player UI with play/pause controls, time scrubber, and completion triggers.
- *
- * Future Pipeline Integration:
- * When the Explain Video Generator is connected, replace `mockVideoUrl` with the cloud stream URI
- * and query `videoStatus` ('not_generated' | 'generating' | 'ready' | 'failed') from backend.
+ * Generates and embeds a real AI-narrated explainer video via Scrimba Explain API.
  */
 export default function AiVideoExplainerScreen() {
   const router = useRouter();
@@ -41,7 +39,7 @@ export default function AiVideoExplainerScreen() {
       id: topicId,
       number: 5,
       title: 'Statistics Fundamentals',
-      difficulty: 'Beginner',
+      difficulty: 'Beginner' as const,
       shortDescription: 'Build the foundation you need for data analysis and machine learning.',
     };
   }, [topicId, roadmap]);
@@ -56,62 +54,34 @@ export default function AiVideoExplainerScreen() {
         id: `res-${topicId}-ai`,
         topicId,
         type: 'AI_VIDEO',
-        title: 'Mean, Median & Standard Deviation',
+        title: `${topic.title} — Visual Explanation`,
         description: 'Visual explanation generated specifically for your learning level.',
         duration: '4 min',
-        difficulty: 'Beginner',
+        difficulty: (topic.difficulty as 'Beginner' | 'Intermediate' | 'Advanced') || 'Beginner',
         mockVideoUrl: 'mock://video/ai-explainer/statistics-fundamentals.mp4',
         videoStatus: 'ready',
         keyPoints: [
           'Beginner friendly visualization',
-          '4 minutes focused runtime',
+          'Focused AI-narrated walkthrough',
           'Calculated based on your learning path',
         ],
       }
     );
-  }, [resources, topicId]);
+  }, [resources, topicId, topic.title, topic.difficulty]);
 
-  // Video playback simulation state
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [playbackSeconds, setPlaybackSeconds] = useState<number>(0);
-  const totalSeconds = 252; // 4 min 12 sec
   const [isMarkedWatched, setIsMarkedWatched] = useState<boolean>(
     Boolean(watchedResources[aiVideoResource.id])
   );
 
-  // Playback timer simulation
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (isPlaying) {
-      interval = setInterval(() => {
-        setPlaybackSeconds((prev) => {
-          if (prev >= totalSeconds) {
-            setIsPlaying(false);
-            return totalSeconds;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isPlaying, totalSeconds]);
-
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const progressPercent = Math.min(
-    Math.round((playbackSeconds / totalSeconds) * 100),
-    100
-  );
-
-  const handleTogglePlay = () => {
-    setIsPlaying((prev) => !prev);
-  };
+  const scrimba = useScrimbaExplainer({
+    topicId,
+    topicTitle: topic.title,
+    level: topic.difficulty || 'Beginner',
+    onReady: () => {
+      setIsMarkedWatched(true);
+      markResourceWatched(aiVideoResource.id);
+    },
+  });
 
   const handleMarkAsWatched = () => {
     setIsMarkedWatched(true);
@@ -147,71 +117,15 @@ export default function AiVideoExplainerScreen() {
             </View>
           </View>
 
-          {/* Video Player Mock Container */}
-          <View style={styles.playerContainer}>
-            {/* 16:9 Screen Canvas */}
-            <Pressable
-              onPress={handleTogglePlay}
-              style={styles.videoScreen}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={isPlaying ? 'Pause AI Explainer' : 'Play AI Explainer'}>
-              {/* Background Geometric / Gradient Elements */}
-              <View style={styles.canvasBackground}>
-                <View style={[styles.gridCircle, { borderColor: '#134E4A' }]} />
-                <View style={[styles.gridCircleSmall, { borderColor: '#07756C' }]} />
-              </View>
-
-              {/* Notice label: AI-generated explanation */}
-              <View style={styles.watermarkTag}>
-                <Text style={styles.watermarkText}>🤖 AI-generated visual explainer</Text>
-              </View>
-
-              {/* Center Play / Pause Icon Button */}
-              <View style={styles.centerControlBox}>
-                <View style={[styles.playButtonCircle, isPlaying && styles.pauseCircle]}>
-                  <Text style={styles.playIcon}>{isPlaying ? '❚❚' : '▶'}</Text>
-                </View>
-                <Text style={styles.canvasSubtitle}>
-                  {isPlaying ? 'Streaming visual animation...' : 'Tap to start lesson'}
-                </Text>
-              </View>
-
-              {/* Lower Time Overlay */}
-              <View style={styles.canvasBottomBar}>
-                <Text style={styles.canvasTimer}>
-                  {formatTime(playbackSeconds)} / {formatTime(totalSeconds)}
-                </Text>
-              </View>
-            </Pressable>
-
-            {/* Scrubber & Player Controls Bar */}
-            <View style={[styles.playerControlsBar, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-              {/* Progress Scrubber */}
-              <View style={[styles.scrubberTrack, { backgroundColor: theme.backgroundElement }]}>
-                <View
-                  style={[
-                    styles.scrubberFill,
-                    { width: `${Math.max(progressPercent, 2)}%`, backgroundColor: theme.primary },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.controlsRow}>
-                <Pressable
-                  onPress={handleTogglePlay}
-                  style={[styles.miniPlayBtn, { backgroundColor: theme.primaryLight }]}>
-                  <Text style={[styles.miniPlayBtnText, { color: theme.primary }]}>
-                    {isPlaying ? '⏸ Pause' : '▶ Play'}
-                  </Text>
-                </Pressable>
-
-                <Text style={[styles.timeLabel, { color: theme.textSecondary }]}>
-                  {formatTime(playbackSeconds)} / {formatTime(totalSeconds)}
-                </Text>
-              </View>
-            </View>
-          </View>
+          {/* Scrimba AI Video Player */}
+          <ScrimbaVideoBox
+            topicTitle={topic.title}
+            explainer={scrimba.explainer}
+            isGenerating={scrimba.isGenerating}
+            isReady={scrimba.isReady}
+            error={scrimba.error}
+            onGenerate={() => scrimba.generate()}
+          />
 
           {/* Video Metadata Card */}
           <View
