@@ -88,11 +88,23 @@ class LLMClient:
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
 
+        # Gemini 2.5 Flash spends part of maxOutputTokens on hidden "thinking", which can leave
+        # little or no room for the answer. Tutor answers do not need it, so switch it off.
+        if "flash" in settings.GEMINI_MODEL:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+
         payload: Dict[str, Any] = {"contents": contents, "generationConfig": gen_cfg}
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
 
-        data = self._post(f"models/{settings.GEMINI_MODEL}:generateContent", payload)
+        path = f"models/{settings.GEMINI_MODEL}:generateContent"
+        try:
+            data = self._post(path, payload)
+        except LLMUnavailable:
+            if "thinkingConfig" not in gen_cfg:
+                raise
+            gen_cfg.pop("thinkingConfig")  # model may not support it: retry once without
+            data = self._post(path, payload)
         try:
             parts = data["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in parts).strip()

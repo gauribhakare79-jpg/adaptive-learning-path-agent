@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import health, learners, topics, adaptive, genai, auth
+from app.api.v1.endpoints import health, learners, topics, adaptive, genai, auth, videos
 
 api_router = APIRouter()
 
@@ -9,3 +9,4 @@ api_router.include_router(topics.router, prefix="/topics", tags=["Topics"])
 api_router.include_router(adaptive.router, prefix="/adaptive", tags=["Adaptive Logic"])
 api_router.include_router(genai.router, prefix="/genai", tags=["Generative AI"])
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+api_router.include_router(videos.router, prefix="/videos", tags=["Videos"])

@@ -45,6 +45,22 @@ def extractive_answer(results: List[RetrievedChunk], max_passages: int = 2) -> s
     return "\n".join(lines)
 
 
+_REFERENCE_WORDS = {"it", "that", "this", "those", "these", "they", "them", "more", "simpler", "again",
+                    "example", "examples", "elaborate", "further", "above", "previous", "same"}
+
+
+def contextual_query(question: str, history: Optional[List[Dict[str, str]]]) -> str:
+    """Follow-ups such as 'explain that more simply' have no keywords of their own, so retrieval
+    would fail. Add the student's previous question to the search text in that case."""
+    if not history:
+        return question
+    words = {w.strip("?.,!;:") for w in question.lower().split()}
+    if not words & _REFERENCE_WORDS:
+        return question
+    last_user = next((m["content"] for m in reversed(history) if m["role"] == "user"), None)
+    return f"{last_user} {question}" if last_user else question
+
+
 def answer_question(
     question: str,
     topic_id: Optional[str],
@@ -53,7 +69,7 @@ def answer_question(
     history: Optional[List[Dict[str, str]]] = None,
 ) -> Tuple[str, str, List[SourceRef]]:
     """Returns (answer, mode, sources)."""
-    results = retriever.search(question, topic_id=topic_id)
+    results = retriever.search(contextual_query(question, history), topic_id=topic_id)
     sources = to_sources(results)
     if not results:
         return "I couldn't find that in the course material. Try asking about a topic from your roadmap.", "offline", []

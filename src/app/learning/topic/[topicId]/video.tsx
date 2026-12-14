@@ -1,205 +1,172 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  BorderRadius,
-  MaxContentWidth,
-  Shadows,
-  Spacing,
-  Typography,
-} from '@/constants/theme';
+import { BorderRadius, MaxContentWidth, Shadows, Spacing, Typography } from '@/constants/theme';
 import { getMockTopicById } from '@/data/mockTopics';
 import { useTheme } from '@/hooks/use-theme';
-import { YouTubeResource } from '@/types/learning';
+import { searchVideos, VideoItem, VideoSearchResult } from '@/services/api';
 
+/**
+ * Video explanations from YouTube.
+ * Searches YouTube (through our backend) for the current topic, and the student can type any concept
+ * to find more videos. On the web the selected video plays inside the page; on phones it opens YouTube.
+ */
 export default function YouTubeResourceScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { topicId: rawTopicId } = useLocalSearchParams<{ topicId?: string }>();
-
   const topicId = typeof rawTopicId === 'string' && rawTopicId.trim() ? rawTopicId : 'ds-probability';
   const topic = useMemo(() => getMockTopicById(topicId), [topicId]);
 
-  const defaultYt: YouTubeResource = {
-    id: `yt-${topic.id}`,
-    topicId: topic.id,
-    title: `${topic.title} for Machine Learning Beginners`,
-    channel: 'Example Learning Channel',
-    duration: '12 min',
-    url: 'https://youtube.com/mock/curated-guide',
-    description: `Beginner-friendly explanation of ${topic.title} with worked machine learning examples and intuition.`,
-    difficulty: topic.difficulty,
-  };
+  const [query, setQuery] = useState(`${topic.title} explained`);
+  const [result, setResult] = useState<VideoSearchResult | null>(null);
+  const [selected, setSelected] = useState<VideoItem | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const video = topic.youtubeResources?.[0] || defaultYt;
+  const runSearch = useCallback(async (q: string) => {
+    if (q.trim().length < 2) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await searchVideos(q.trim(), 5);
+      setResult(res);
+      setSelected(res.videos[0] ?? null);
+    } catch {
+      setError('Could not reach the server. Please make sure the backend is running.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  // Simulated embedded player playback state
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  useEffect(() => {
+    runSearch(`${topic.title} explained`);
+  }, [topic.title, runSearch]);
 
-  const handleOpenExternal = () => {
-    // Graceful external link simulation
-    Linking.openURL(video.url).catch(() => {
-      // Mock link
-    });
-  };
+  const open = (url: string) => Linking.openURL(url).catch(() => {});
+
+  const player =
+    selected && Platform.OS === 'web'
+      ? React.createElement('iframe' as any, {
+          src: `${selected.embed_url}?rel=0`,
+          title: selected.title,
+          allow: 'accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture',
+          allowFullScreen: true,
+          style: { width: '100%', aspectRatio: '16 / 9', border: 0, borderRadius: 12, backgroundColor: '#000' },
+        })
+      : null;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['bottom']}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.container}>
-          {/* Top Back Navigation Bar */}
-          <View style={styles.topBar}>
-            <Pressable
-              onPress={() => router.back()}
-              style={[styles.backBtn, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Back to Topic">
-              <Text style={[styles.backBtnText, { color: theme.text }]}>← Back</Text>
-            </Pressable>
-            <View style={[styles.badgePill, { backgroundColor: '#FEE2E2' }]}>
-              <Text style={[styles.badgePillText, { color: '#DC2626' }]}>YOUTUBE VIDEO</Text>
-            </View>
-          </View>
-
-          {/* Header */}
-          <Text style={[styles.title, { color: theme.text }]}>Curated Video Lesson</Text>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back">
+            <Text style={[styles.back, { color: theme.primary }]}>← Back</Text>
+          </Pressable>
+          <Text style={[styles.title, { color: theme.text }]}>Video explanations</Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Hand-picked lecture from top educators to reinforce your understanding.
+            Watch YouTube lessons for {topic.title}, or search any concept you want explained.
           </Text>
 
-          {/* Video Player Style Placeholder Card */}
-          <View
-            style={[
-              styles.videoPlayerCard,
-              { backgroundColor: '#0B0F19', borderColor: theme.cardBorder },
-            ]}>
-            <View style={styles.videoHeaderRow}>
-              <View style={styles.redBadge}>
-                <Text style={styles.redBadgeText}>▶ YOUTUBE</Text>
-              </View>
-              <Text style={styles.durationTag}>{video.duration}</Text>
-            </View>
+          <View style={styles.searchRow}>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              onSubmitEditing={() => runSearch(query)}
+              placeholder="Search any topic, e.g. backpropagation"
+              placeholderTextColor={theme.textMuted}
+              returnKeyType="search"
+              style={[styles.input, { backgroundColor: theme.card, borderColor: theme.cardBorder, color: theme.text }]}
+            />
+            <Pressable
+              onPress={() => runSearch(query)}
+              style={({ pressed }) => [styles.searchBtn, { backgroundColor: theme.primary, opacity: pressed ? 0.9 : 1 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Search videos">
+              <Text style={styles.searchBtnText}>Search</Text>
+            </Pressable>
+          </View>
 
-            <View style={styles.videoDisplayArea}>
+          {loading && <Text style={[styles.info, { color: theme.textSecondary }]}>Searching YouTube...</Text>}
+          {error && <Text style={[styles.info, { color: theme.error }]}>{error}</Text>}
+
+          {result?.mode === 'link' && !loading && (
+            <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
+              <Text style={[styles.info, { color: theme.textSecondary }]}>{result.message}</Text>
               <Pressable
-                onPress={() => setIsPlaying((prev) => !prev)}
-                style={styles.playButtonCircle}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Play Video Preview">
-                <Text style={styles.playIcon}>{isPlaying ? '⏸' : '▶'}</Text>
+                onPress={() => open(result.search_url)}
+                style={[styles.ytBtn]}
+                accessibilityRole="link"
+                accessibilityLabel="Open YouTube search">
+                <Text style={styles.ytBtnText}>▶ Open YouTube search</Text>
               </Pressable>
-              <Text style={styles.videoTitleText}>{video.title}</Text>
-              <Text style={styles.channelText}>Channel: {video.channel}</Text>
             </View>
+          )}
 
-            <View style={styles.videoFooterRow}>
-              <Text style={styles.footerNote}>
-                {isPlaying ? 'Streaming preview active' : 'Tap play for preview or open full lecture below'}
+          {result?.mode === 'youtube' && !loading && result.videos.length === 0 && (
+            <Text style={[styles.info, { color: theme.textSecondary }]}>No videos found. Try different words.</Text>
+          )}
+
+          {selected && !loading && (
+            <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
+              {player ?? (
+                <Pressable onPress={() => open(selected.url)} accessibilityRole="link" accessibilityLabel="Watch on YouTube">
+                  <Image source={{ uri: selected.thumbnail }} style={styles.bigThumb} />
+                </Pressable>
+              )}
+              <Text style={[styles.videoTitle, { color: theme.text }]}>{selected.title}</Text>
+              <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                {selected.channel}
+                {selected.duration ? ` · ${selected.duration}` : ''}
               </Text>
+              <Pressable onPress={() => open(selected.url)} style={styles.ytBtn} accessibilityRole="link">
+                <Text style={styles.ytBtnText}>▶ Watch on YouTube</Text>
+              </Pressable>
             </View>
-          </View>
+          )}
 
-          {/* Recommended Video Details Card */}
-          <View
-            style={[
-              styles.detailsCard,
-              { backgroundColor: theme.card, borderColor: theme.cardBorder },
-            ]}>
-            <View style={styles.detailsHeaderRow}>
-              <Text style={[styles.detailsBadge, { backgroundColor: theme.backgroundElement, color: theme.textSecondary }]}>
-                RECOMMENDED VIDEO
-              </Text>
-              <Text style={[styles.difficultyText, { color: theme.primary }]}>
-                {video.difficulty}
-              </Text>
-            </View>
+          {result?.mode === 'youtube' && result.videos.length > 1 && !loading && (
+            <>
+              <Text style={[styles.section, { color: theme.text }]}>More videos</Text>
+              {result.videos.map((v) => (
+                <Pressable
+                  key={v.video_id}
+                  onPress={() => (Platform.OS === 'web' ? setSelected(v) : open(v.url))}
+                  style={[
+                    styles.row,
+                    { backgroundColor: theme.card, borderColor: selected?.video_id === v.video_id ? theme.primary : theme.cardBorder },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Play ${v.title}`}>
+                  <Image source={{ uri: v.thumbnail }} style={styles.thumb} />
+                  <View style={styles.rowInfo}>
+                    <Text numberOfLines={2} style={[styles.rowTitle, { color: theme.text }]}>
+                      {v.title}
+                    </Text>
+                    <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                      {v.channel}
+                      {v.duration ? ` · ${v.duration}` : ''}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </>
+          )}
 
-            <Text style={[styles.detailsTitle, { color: theme.text }]}>{video.title}</Text>
-            <Text style={[styles.channelName, { color: theme.primary }]}>
-              👤 {video.channel} • ⏱ {video.duration}
-            </Text>
-            <Text style={[styles.descriptionText, { color: theme.textSecondary }]}>
-              {video.description}
-            </Text>
-
-            {/* Direct Open Button */}
+          <View style={styles.actions}>
             <Pressable
-              onPress={handleOpenExternal}
-              style={[styles.youtubeBtn, { backgroundColor: '#DC2626' }]}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Watch on YouTube">
-              <Text style={styles.youtubeBtnText}>▶ Watch on YouTube</Text>
+              onPress={() => router.push({ pathname: '/learning/topic/[topicId]/practice', params: { topicId: topic.id } })}
+              style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
+              accessibilityRole="button">
+              <Text style={styles.primaryBtnText}>✏️ Practice This Topic</Text>
             </Pressable>
-          </View>
-
-          {/* Key Takeaways */}
-          <View
-            style={[
-              styles.takeawaysCard,
-              { backgroundColor: theme.card, borderColor: theme.cardBorder },
-            ]}>
-            <Text style={[styles.takeawaysTitle, { color: theme.text }]}>What this video covers:</Text>
-            <View style={styles.takeawaysList}>
-              <Text style={[styles.takeawayItem, { color: theme.textSecondary }]}>
-                • Intuitive geometric and tree diagram visualizations
-              </Text>
-              <Text style={[styles.takeawayItem, { color: theme.textSecondary }]}>
-                • Real-world case study solving sample machine learning problems
-              </Text>
-              <Text style={[styles.takeawayItem, { color: theme.textSecondary }]}>
-                • Common mistakes students make on certification exams
-              </Text>
-            </View>
-          </View>
-
-          {/* Bottom Actions */}
-          <View style={styles.actionsContainer}>
             <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/learning/topic/[topicId]/practice',
-                  params: { topicId: topic.id },
-                })
-              }
-              style={[styles.primaryActionBtn, { backgroundColor: theme.primary }]}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Practice This Topic">
-              <Text style={styles.primaryActionBtnText}>✏️ Practice This Topic</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/learning/topic/[topicId]/quiz',
-                  params: { topicId: topic.id },
-                })
-              }
-              style={[
-                styles.quizActionBtn,
-                { backgroundColor: theme.backgroundSelected, borderColor: theme.primary },
-              ]}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Take Quiz">
-              <Text style={[styles.quizActionBtnText, { color: theme.primaryDark }]}>
-                🧠 Take Quiz
-              </Text>
+              onPress={() => router.push({ pathname: '/learning/topic/[topicId]/quiz', params: { topicId: topic.id } })}
+              style={[styles.quizBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.primary }]}
+              accessibilityRole="button">
+              <Text style={[styles.quizBtnText, { color: theme.primaryDark }]}>🧠 Take Quiz</Text>
             </Pressable>
           </View>
         </View>
@@ -209,220 +176,31 @@ export default function YouTubeResourceScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingVertical: Spacing.four,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-  },
-  container: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-  },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.three,
-  },
-  backBtn: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-  },
-  backBtnText: {
-    ...Typography.subtext,
-    fontWeight: '600',
-  },
-  badgePill: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: 5,
-    borderRadius: BorderRadius.pill,
-  },
-  badgePillText: {
-    ...Typography.caption,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  title: {
-    ...Typography.h1,
-    marginBottom: Spacing.one,
-  },
-  subtitle: {
-    ...Typography.body,
-    marginBottom: Spacing.four,
-  },
-  videoPlayerCard: {
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.four,
-    borderWidth: 1,
-    marginBottom: Spacing.four,
-    minHeight: 220,
-    justifyContent: 'space-between',
-    ...Shadows.card,
-  },
-  videoHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  redBadge: {
-    backgroundColor: '#DC2626',
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.sm,
-  },
-  redBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  durationTag: {
-    color: '#94A3B8',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  videoDisplayArea: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.two,
-  },
-  playButtonCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#DC2626',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.two,
-  },
-  playIcon: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    marginLeft: 2,
-  },
-  videoTitleText: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  channelText: {
-    color: '#94A3B8',
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  videoFooterRow: {
-    alignItems: 'center',
-    marginTop: Spacing.one,
-  },
-  footerNote: {
-    color: '#64748B',
-    fontSize: 13,
-  },
-  detailsCard: {
-    borderRadius: BorderRadius.card,
-    padding: Spacing.four,
-    borderWidth: 1,
-    marginBottom: Spacing.four,
-    ...Shadows.card,
-  },
-  detailsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.two,
-  },
-  detailsBadge: {
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  difficultyText: {
-    ...Typography.caption,
-    fontWeight: '700',
-  },
-  detailsTitle: {
-    ...Typography.h2,
-    marginBottom: Spacing.one,
-  },
-  channelName: {
-    ...Typography.subtext,
-    fontWeight: '600',
-    marginBottom: Spacing.two,
-  },
-  descriptionText: {
-    ...Typography.body,
-    lineHeight: 26,
-    marginBottom: Spacing.four,
-  },
-  youtubeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 13,
-    borderRadius: BorderRadius.lg,
-    minHeight: 48,
-    ...Shadows.primaryBtn,
-  },
-  youtubeBtnText: {
-    color: '#FFFFFF',
-    ...Typography.bodyBold,
-  },
-  takeawaysCard: {
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.four,
-    borderWidth: 1,
-    marginBottom: Spacing.four,
-  },
-  takeawaysTitle: {
-    ...Typography.bodyBold,
-    marginBottom: Spacing.two,
-  },
-  takeawaysList: {
-    gap: Spacing.two,
-  },
-  takeawayItem: {
-    ...Typography.body,
-    lineHeight: 26,
-  },
-  actionsContainer: {
-    gap: Spacing.two,
-    marginBottom: Spacing.five,
-  },
-  primaryActionBtn: {
-    paddingVertical: 14,
-    borderRadius: BorderRadius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 52,
-    ...Shadows.primaryBtn,
-  },
-  primaryActionBtnText: {
-    color: '#FFFFFF',
-    ...Typography.bodyBold,
-  },
-  quizActionBtn: {
-    paddingVertical: 13,
-    borderRadius: BorderRadius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    minHeight: 48,
-  },
-  quizActionBtnText: {
-    ...Typography.subtext,
-    fontWeight: '700',
-  },
+  safeArea: { flex: 1 },
+  scrollContent: { padding: Spacing.four, alignItems: 'center' },
+  container: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
+  back: { fontSize: 17, fontWeight: '700' },
+  title: { ...Typography.h1 },
+  subtitle: { ...Typography.body },
+  searchRow: { flexDirection: 'row', gap: Spacing.two },
+  input: { flex: 1, height: 52, borderWidth: 1, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.three, fontSize: 17 },
+  searchBtn: { height: 52, paddingHorizontal: Spacing.four, borderRadius: BorderRadius.md, alignItems: 'center', justifyContent: 'center' },
+  searchBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  info: { fontSize: 16, lineHeight: 24 },
+  card: { borderRadius: BorderRadius.card, borderWidth: 1, padding: Spacing.three, gap: Spacing.two, ...Shadows.card },
+  bigThumb: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: '#000' },
+  videoTitle: { ...Typography.h3 },
+  meta: { fontSize: 15 },
+  ytBtn: { backgroundColor: '#DC2626', paddingVertical: 14, borderRadius: BorderRadius.md, alignItems: 'center', marginTop: Spacing.one },
+  ytBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  section: { ...Typography.h3, marginTop: Spacing.two },
+  row: { flexDirection: 'row', gap: Spacing.three, borderWidth: 2, borderRadius: BorderRadius.md, padding: Spacing.two, alignItems: 'center' },
+  thumb: { width: 120, height: 68, borderRadius: 8, backgroundColor: '#000' },
+  rowInfo: { flex: 1, gap: 2 },
+  rowTitle: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  actions: { gap: Spacing.two, marginTop: Spacing.three },
+  primaryBtn: { paddingVertical: 16, borderRadius: BorderRadius.lg, alignItems: 'center' },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
+  quizBtn: { paddingVertical: 16, borderRadius: BorderRadius.lg, alignItems: 'center', borderWidth: 2 },
+  quizBtnText: { fontSize: 18, fontWeight: '700' },
 });

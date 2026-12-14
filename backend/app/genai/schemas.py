@@ -17,6 +17,16 @@ class ChatRequest(BaseModel):
     last_score: Optional[int] = Field(default=None, ge=0, le=100)
 
 
+class ChatVideo(BaseModel):
+    video_id: str
+    title: str
+    channel: str = ""
+    thumbnail: str = ""
+    duration: str = ""
+    url: str
+    embed_url: str = ""
+
+
 class ChatResponse(BaseModel):
     answer: str
     intent: str
@@ -24,6 +34,8 @@ class ChatResponse(BaseModel):
     sources: List[SourceRef] = []
     blocked: bool = False
     trace: List[str] = []  # which agent nodes ran (shown to the user / examiner)
+    videos: List[ChatVideo] = []
+    search_url: Optional[str] = None
 
 
 class ExplainRequest(BaseModel):

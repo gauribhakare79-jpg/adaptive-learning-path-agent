@@ -372,6 +372,8 @@ export type GenAIChatResult = {
   sources: GenAISource[];
   blocked: boolean;
   trace: string[];
+  videos?: { video_id: string; title: string; channel: string; thumbnail: string; duration: string; url: string; embed_url?: string }[];
+  search_url?: string | null;
 };
 export type GenAIExplainResult = {
   topic_id: string;
@@ -447,4 +449,38 @@ export function analyzeAssessment(body: {
   start_topic?: string;
 }): Promise<AssessmentAnalysis> {
   return genaiRequest<AssessmentAnalysis>('/analyze-assessment', { method: 'POST', body: JSON.stringify(body) });
+}
+
+/* ---- YouTube video explanations (through our backend; the YouTube key stays on the server) ---- */
+export type VideoItem = {
+  video_id: string;
+  title: string;
+  channel: string;
+  thumbnail: string;
+  duration: string;
+  published?: string;
+  url: string;
+  embed_url: string;
+};
+export type VideoSearchResult = {
+  mode: 'youtube' | 'link';
+  query: string;
+  videos: VideoItem[];
+  search_url: string;
+  message: string;
+};
+
+export async function searchVideos(query: string, maxResults = 4): Promise<VideoSearchResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/videos/search?q=${encodeURIComponent(query)}&max_results=${maxResults}`,
+      { signal: controller.signal, headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) throw new Error(`Video search failed: ${res.status}`);
+    return (await res.json()) as VideoSearchResult;
+  } finally {
+    clearTimeout(timer);
+  }
 }

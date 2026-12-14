@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_MODEL: str = "gemini-2.5-flash"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    # YouTube Data API v3 key (free: https://console.cloud.google.com/apis/library/youtube.googleapis.com)
+    YOUTUBE_API_KEY: Optional[str] = None
+    YOUTUBE_CACHE_HOURS: int = 24
     LLM_TEMPERATURE: float = 0.4
     LLM_MAX_OUTPUT_TOKENS: int = 900
     LLM_TIMEOUT_SECONDS: float = 30.0

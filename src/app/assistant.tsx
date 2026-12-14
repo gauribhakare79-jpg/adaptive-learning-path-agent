@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -42,6 +44,8 @@ export default function AssistantScreen() {
     mode?: string;
     sources?: GenAISource[];
     trace?: string[];
+    videos?: { video_id: string; title: string; channel: string; thumbnail: string; duration: string; url: string }[];
+    searchUrl?: string | null;
   };
 
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -81,6 +85,8 @@ export default function AssistantScreen() {
           mode: res.mode,
           sources: res.sources,
           trace: res.trace,
+          videos: res.videos,
+          searchUrl: res.search_url,
         },
       ]);
     } catch (_e) {
@@ -161,6 +167,34 @@ export default function AssistantScreen() {
                         ]}>
                         {msg.text}
                       </Text>
+                      {isAgent && msg.videos && msg.videos.length > 0 && (
+                        <View style={styles.videoList}>
+                          {msg.videos.map((v) => (
+                            <Pressable
+                              key={v.video_id}
+                              onPress={() => Linking.openURL(v.url)}
+                              style={[styles.videoCard, { borderColor: theme.cardBorder, backgroundColor: theme.background }]}
+                              accessibilityRole="link"
+                              accessibilityLabel={`Watch ${v.title} on YouTube`}>
+                              {v.thumbnail ? <Image source={{ uri: v.thumbnail }} style={styles.videoThumb} /> : null}
+                              <View style={styles.videoInfo}>
+                                <Text numberOfLines={2} style={[styles.videoTitle, { color: theme.text }]}>
+                                  ▶ {v.title}
+                                </Text>
+                                <Text style={[styles.sourceItem, { color: theme.textMuted }]}>
+                                  {v.channel}
+                                  {v.duration ? ` · ${v.duration}` : ''}
+                                </Text>
+                              </View>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )}
+                      {isAgent && msg.mode === 'link' && msg.searchUrl && (
+                        <Pressable onPress={() => Linking.openURL(msg.searchUrl as string)} accessibilityRole="link">
+                          <Text style={[styles.modeBadge, { color: theme.primary }]}>▶ Open YouTube search</Text>
+                        </Pressable>
+                      )}
                       {isAgent && msg.sources && msg.sources.length > 0 && (
                         <View style={styles.sourcesBox}>
                           <Text style={[styles.sourcesLabel, { color: theme.textSecondary }]}>
@@ -180,6 +214,10 @@ export default function AssistantScreen() {
                               ? '✨ Gemini + RAG'
                               : msg.mode === 'offline'
                               ? '📴 Offline mode (retrieval only)'
+                              : msg.mode === 'youtube'
+                              ? '▶ YouTube videos'
+                              : msg.mode === 'link'
+                              ? '▶ YouTube search link'
                               : msg.mode === 'error'
                               ? '⚠️ Backend offline'
                               : `⚙️ ${msg.mode}`}
@@ -219,6 +257,7 @@ export default function AssistantScreen() {
               {[
                 'Explain cosine similarity simply',
                 'What is RAG and why use it?',
+                'Show me a video on RAG',
                 'Quiz me on SQL joins',
                 'What should I study next?',
               ].map((prompt, idx) => (
@@ -285,6 +324,11 @@ export default function AssistantScreen() {
 }
 
 const styles = StyleSheet.create({
+  videoList: { marginTop: 10, gap: 8 },
+  videoCard: { flexDirection: 'row', gap: 10, borderWidth: 1, borderRadius: 12, padding: 8, alignItems: 'center' },
+  videoThumb: { width: 96, height: 54, borderRadius: 8, backgroundColor: '#000' },
+  videoInfo: { flex: 1, gap: 2 },
+  videoTitle: { fontSize: 15, fontWeight: '700', lineHeight: 20 },
   sourcesBox: { marginTop: 10, gap: 2 },
   sourcesLabel: { fontSize: 14, fontWeight: '700' },
   sourceItem: { fontSize: 14, lineHeight: 20 },

@@ -9,6 +9,7 @@ from app.db.seed import seed_database
 from app.api.v1.api import api_router
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs full URLs; keep API keys out of the console
 logger = logging.getLogger("uvicorn.info")
 
 

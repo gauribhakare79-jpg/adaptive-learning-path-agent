@@ -132,4 +132,53 @@ KNOWLEDGE_DOCS = [
      "preserves boundaries. Hybrid search combines keyword search (BM25 or TF-IDF) with dense vector search so exact terms and semantic "
      "meaning both count. A reranker re-scores the retrieved candidates with a stronger model before they go into the prompt. "
      "Evaluate with retrieval metrics (recall at k) and answer metrics (faithfulness, relevance)."),
+
+    # ---------------- Added: beginner definitions students commonly ask ----------------
+    ("ai-genai", "Generative AI - What is a Large Language Model (LLM)",
+     "A Large Language Model (LLM) is a neural network, usually based on the transformer architecture, trained on very large amounts of text "
+     "to predict the next token. By repeating that prediction it can answer questions, summarise, translate, explain concepts and write code. "
+     "Examples are Gemini, GPT, Claude and Llama. LLMs are called large because they have billions of parameters. Their limits are hallucination "
+     "(confident but wrong answers), a knowledge cut-off date and a fixed context window, which is why techniques such as RAG and guardrails are used."),
+    ("ai-genai", "Generative AI - AI, Machine Learning, Deep Learning and Generative AI",
+     "Artificial Intelligence (AI) is the broad goal of making machines perform tasks that need intelligence. Machine Learning (ML) is a part of AI "
+     "in which models learn patterns from data instead of following hand-written rules. Deep Learning (DL) is a part of ML that uses neural networks "
+     "with many layers. Generative AI is deep learning that creates new content such as text, images, audio and code. An LLM is a generative AI model for text."),
+    ("ai-genai", "Generative AI - Tokens, Context Window and Training Stages",
+     "A token is a piece of text, often a word or part of a word, that the model reads and predicts. The context window is the maximum number of tokens "
+     "the model can handle at once, including the prompt and the answer. LLMs are first pre-trained on large text collections to learn language, then "
+     "instruction-tuned (often with human feedback) to follow requests safely. Fine-tuning changes the model weights for a task, while prompting and RAG "
+     "change only the input, which is cheaper and easier to update."),
+    ("ai-genai", "Generative AI - Prompting Techniques: Zero-shot, Few-shot and Chain-of-thought",
+     "Zero-shot prompting gives only an instruction. Few-shot prompting adds a few worked examples so the model copies the pattern and format. "
+     "Chain-of-thought prompting asks the model to reason step by step before the final answer, which helps with maths and logic. A good prompt has a role, "
+     "a clear task, the needed context, constraints and the required output format. Fine-tuning vs RAG vs prompting: use prompting first, RAG for fresh or private "
+     "knowledge, and fine-tuning for a stable style or specialised behaviour."),
+    ("ai-genai", "AI Agents - ReAct Pattern and Tool Calling",
+     "The ReAct pattern interleaves Reasoning and Acting: the agent thinks about what to do, calls a tool (a search, a calculator, an API or a function), "
+     "observes the result and repeats until it can answer. Function calling lets an LLM return a structured request such as a tool name and arguments that "
+     "code then executes. Agents need guardrails because wrong tool calls have real effects, and a planner, a memory and a stopping rule keep them reliable."),
+    ("ai-rag", "RAG - Embeddings and Vector Databases",
+     "An embedding is a list of numbers (a vector) that represents the meaning of a piece of text, image or other data. Texts with similar meaning have vectors that "
+     "are close together, measured by cosine similarity. A vector database stores embeddings and quickly finds the nearest ones for a query using approximate "
+     "nearest-neighbour search, for example HNSW. Examples are FAISS, ChromaDB, Pinecone and pgvector. Semantic search and RAG both depend on embeddings."),
+    ("ai-python", "Model Serving and Observability",
+     "Model serving means exposing a model through an API, for example with FastAPI, so other applications can call it. Important concerns are latency, throughput, "
+     "caching repeated requests, timeouts and retries, rate limits and containerising the service with Docker. Observability means logging requests, tracing each step "
+     "of an agent, and monitoring errors, cost and response quality over time."),
+    ("ds-ml-basics", "Machine Learning - What is Machine Learning",
+     "Machine Learning is the field in which algorithms learn patterns from data to make predictions or decisions without being explicitly programmed for each case. "
+     "The main types are supervised learning (labelled data, for example predicting house prices or spam), unsupervised learning (finding groups or structure, for "
+     "example clustering customers) and reinforcement learning (learning by rewards). A model is trained on data, evaluated on unseen data and then used to predict."),
+    ("ds-ml-basics", "Machine Learning - Feature Engineering",
+     "Feature engineering turns raw data into inputs that help a model learn. Common steps: handling missing values, scaling numeric features (standardisation or "
+     "min-max), encoding categories (one-hot or label encoding), creating new features such as ratios or dates split into day and month, and selecting the most useful "
+     "features. Always fit scalers and encoders on the training data only to avoid data leakage."),
+    ("ds-python", "Python - NumPy, pandas and Data Cleaning",
+     "NumPy provides fast n-dimensional arrays and vectorised maths. pandas provides the DataFrame, a table with labelled columns: read_csv loads data, "
+     "head and describe inspect it, groupby aggregates, merge joins tables. Data cleaning in pandas includes finding missing values with isna, filling them with fillna "
+     "or removing rows with dropna, dropping duplicates with drop_duplicates, converting types with astype and filtering outliers."),
+    ("ds-stats", "Statistics - Hypothesis Testing, Correlation and Confidence Intervals",
+     "In hypothesis testing the null hypothesis states there is no effect; the p-value is the probability of seeing data at least as extreme if the null hypothesis is "
+     "true, and a small p-value (commonly below 0.05) is evidence against it. Correlation measures the strength of a linear relationship between two variables from -1 to 1, "
+     "but correlation does not prove causation. A confidence interval gives a range that is likely to contain the true value of a population parameter."),
 ]

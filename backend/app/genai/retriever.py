@@ -28,8 +28,32 @@ _STOP = set(
 )
 
 
+# Short forms students type; they are expanded so "what is llm" also matches "large language model".
+_ALIASES = {
+    "llm": "large language model", "llms": "large language model", "rag": "retrieval augmented generation",
+    "nlp": "natural language processing", "ml": "machine learning", "dl": "deep learning",
+    "nn": "neural network", "genai": "generative ai", "gen": "generative",
+    "ai": "artificial intelligence", "kv": "key value", "cnn": "convolutional neural network",
+}
+
+
+def _stem(token: str) -> str:
+    """Very light stemmer: llms -> llm, embeddings -> embedding, libraries -> library."""
+    if len(token) > 4 and token.endswith("ies"):
+        return token[:-3] + "y"
+    if len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
 def tokenize(text: str) -> List[str]:
-    return [t for t in re.findall(r"[a-z0-9_]+", text.lower()) if t not in _STOP and len(t) > 1]
+    out: List[str] = []
+    for t in re.findall(r"[a-z0-9_]+", text.lower()):
+        if t in _ALIASES:
+            out.extend(_stem(w) for w in _ALIASES[t].split())
+        if t not in _STOP and len(t) > 1:
+            out.append(_stem(t))
+    return out
 
 
 def cosine(a: List[float], b: List[float]) -> float:
@@ -107,16 +131,24 @@ class HybridRetriever:
             m = max(xs) if xs else 0.0
             return [x / m for x in xs] if m > 0 else xs
 
-        sparse_n, dense_n = norm(sparse), norm(dense)
         has_dense = any(dense)
+        sparse_n = norm(sparse)
+        if has_dense:
+            # Min-max scaling: raw embedding cosines are all close together (e.g. 0.55-0.80),
+            # so without this a small topic bonus could outrank the truly relevant chunk.
+            lo, hi = min(dense), max(dense)
+            dense_n = [(d - lo) / (hi - lo) if hi > lo else 0.0 for d in dense]
+        else:
+            dense_n = dense
         scored: List[RetrievedChunk] = []
         for i, chunk in enumerate(self.chunks):
             score = (0.6 * dense_n[i] + 0.4 * sparse_n[i]) if has_dense else sparse_n[i]
-            if topic_id and chunk.topic_id == topic_id:
-                score += 0.15  # metadata boost: prefer material from the topic the learner is studying
+            relevant = sparse[i] > 0 or dense_n[i] >= 0.5
+            if topic_id and chunk.topic_id == topic_id and relevant:
+                score += 0.05  # small tie-breaker for the topic being studied, only for relevant chunks
             scored.append(RetrievedChunk(chunk, score))
         scored.sort(key=lambda r: r.score, reverse=True)
-        return [r for r in scored[:top_k] if r.score > 0.05]
+        return [r for r in scored[:top_k] if r.score > (0.2 if has_dense else 0.0)]
 
 
 retriever = HybridRetriever()

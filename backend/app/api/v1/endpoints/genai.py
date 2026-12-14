@@ -22,6 +22,7 @@ CONCEPTS = [
     "Conversation memory (sliding window)",
     "Adaptive personalisation from learner level and quiz score",
     "AI assessment analysis: rule-based level + RAG-grounded LLM diagnosis",
+    "Video agent: finds YouTube explanations for any concept (YouTube Data API)",
     "Graceful fallback when the LLM is offline",
 ]
 
@@ -48,6 +49,7 @@ def chat(req: ChatRequest):
     return ChatResponse(
         answer=result.get("answer", ""), intent=result.get("intent", "explain"), mode=result.get("mode", "offline"),
         sources=result.get("sources", []), blocked=result.get("blocked", False), trace=result.get("trace", []),
+        videos=result.get("videos", []), search_url=result.get("search_url"),
     )
 
 

@@ -41,6 +41,8 @@ class AgentState(TypedDict, total=False):
     answer: str
     mode: str
     sources: List[SourceRef]
+    videos: List[Dict[str, Any]]
+    search_url: Optional[str]
     blocked: bool
     trace: List[str]
 
@@ -59,6 +61,7 @@ def guard_node(state: AgentState) -> AgentState:
 
 
 _KEYWORDS = {
+    "video": ["video", "youtube", "watch", "tutorial", "lecture"],
     "quiz": ["quiz", "test me", "practice question", "mcq", "questions on"],
     "plan": ["what should i study", "study next", "roadmap", "learning path", "my path", "why did my", "next topic", "schedule"],
     "smalltalk": ["hi", "hello", "hey", "thanks", "thank you", "good morning"],
@@ -70,7 +73,7 @@ def _keyword_intent(message: str) -> str:
     low = message.lower().strip(" !.?")
     if any(w in low for w in _OFF_TOPIC):
         return "off_topic"
-    for intent in ("quiz", "plan"):
+    for intent in ("video", "quiz", "plan"):
         if any(k in low for k in _KEYWORDS[intent]):
             return intent
     if low in _KEYWORDS["smalltalk"] or re.fullmatch(r"(hi|hello|hey)\b.*", low) and len(low.split()) <= 3:
@@ -88,7 +91,7 @@ def router_node(state: AgentState) -> AgentState:
             intent, hint, how = data.get("intent"), data.get("topic_hint"), "llm"
         except (LLMUnavailable, ValueError, AttributeError):
             intent = None
-    if intent not in {"explain", "quiz", "plan", "smalltalk", "off_topic"}:
+    if intent not in {"explain", "quiz", "plan", "video", "smalltalk", "off_topic"}:
         intent, how = _keyword_intent(state["message"]), "keyword"
     update: AgentState = {"intent": intent, "trace": _trace(state, f"router:{intent} ({how})")}
     if hint and hint != "null" and not state.get("topic_id"):
@@ -133,6 +136,33 @@ def planner_node(state: AgentState) -> AgentState:
     return {"answer": text, "mode": plan["mode"], "sources": [], "trace": _trace(state, f"planner:{plan['mode']}")}
 
 
+_VIDEO_FILLER = re.compile(
+    r"\b(show|me|give|find|suggest|recommend|a|an|the|some|any|video|videos|youtube|watch|tutorial|tutorials|lecture|"
+    r"on|about|of|for|please|can|you|could|i|want|to|see|need|explanation|related)\b")
+
+
+def video_node(state: AgentState) -> AgentState:
+    from app.services.youtube_service import search_videos  # local import keeps the graph importable offline
+
+    topic = " ".join(_VIDEO_FILLER.sub(" ", state["message"].lower()).replace("?", " ").split())
+    query = topic or topic_title(state.get("topic_id"))
+    if not query.endswith("explained"):
+        query += " explained"
+    res = search_videos(query, 3)
+    if res["mode"] == "youtube" and res["videos"]:
+        lines = [f"Here are video explanations for \"{res['query']}\":"]
+        for i, v in enumerate(res["videos"], start=1):
+            extra = f" ({v['duration']})" if v["duration"] else ""
+            lines.append(f"{i}. {v['title']} - {v['channel']}{extra}")
+        lines.append("Tap a video card below to watch it.")
+        answer, mode = "\n".join(lines), "youtube"
+    else:
+        answer = (res.get("message") or "No videos found.") + " Open the link below to watch on YouTube."
+        mode = "link"
+    return {"answer": answer, "mode": mode, "sources": [], "videos": res["videos"], "search_url": res["search_url"],
+            "trace": _trace(state, f"video:{mode}")}
+
+
 def canned_node(state: AgentState) -> AgentState:
     text = prompts.OFF_TOPIC_REPLY if state["intent"] == "off_topic" else prompts.SMALLTALK_REPLY
     return {"answer": text, "mode": "canned", "sources": [], "trace": _trace(state, f"canned:{state['intent']}")}
@@ -149,7 +179,7 @@ def _after_guard(state: AgentState) -> str:
 
 
 def _after_router(state: AgentState) -> str:
-    return {"explain": "tutor", "quiz": "quiz", "plan": "planner"}.get(state["intent"], "canned")
+    return {"explain": "tutor", "quiz": "quiz", "plan": "planner", "video": "video"}.get(state["intent"], "canned")
 
 
 def build_graph():
@@ -158,6 +188,7 @@ def build_graph():
     g.add_node("router", router_node)
     g.add_node("tutor", tutor_node)
     g.add_node("quiz", quiz_node)
+    g.add_node("video", video_node)
     g.add_node("planner", planner_node)
     g.add_node("canned", canned_node)
     g.add_node("validate", validate_node)
@@ -165,8 +196,8 @@ def build_graph():
     g.set_entry_point("guard")
     g.add_conditional_edges("guard", _after_guard, {"end": END, "router": "router"})
     g.add_conditional_edges("router", _after_router,
-                            {"tutor": "tutor", "quiz": "quiz", "planner": "planner", "canned": "canned"})
-    for node in ("tutor", "quiz", "planner", "canned"):
+                            {"tutor": "tutor", "quiz": "quiz", "planner": "planner", "video": "video", "canned": "canned"})
+    for node in ("tutor", "quiz", "planner", "video", "canned"):
         g.add_edge(node, "validate")
     g.add_edge("validate", END)
     return g.compile()
